@@ -15,13 +15,30 @@ int main() {
 
   if (ptr == MAP_FAILED) {
     dprintf(2, "mmap failed\n");
+    return 1;
   } else {
     printf("mmap() success, ptr = %p\n", ptr);
   }
 
-  bzero(ptr, length);
-  printf("ptr %p = '%s'\n", ptr, (char*)ptr);
+  memset(ptr, ' ', page_size - 1);
+  ((char*)ptr)[page_size - 1] = '\0';
+  printf("ptr %p = '%s'\n\n", ptr, (char*)ptr);
 
-  strcpy(ptr, "salut");
-  printf("ptr %p = '%s'\n", ptr, (char*)ptr);
+  ((char*)ptr)[page_size - 1] = 'A';
+  ((char*)ptr)[page_size] = '\0';
+  printf("ptr %p = '%s'\n\n", ptr, (char*)ptr);
+
+
+  ((char*)ptr)[page_size] = 'A';
+  ((char*)ptr)[page_size + 1] = '\0';
+  printf("ptr %p = '%s'\n\n", ptr, (char*)ptr);
+
+
+  ((char*)ptr)[page_size + 1] = 'A';
+  // ((char*)ptr)[page_size + 2] = '\0';
+  printf("ptr %p = '%s'\n\n", ptr, (char*)ptr);
+
+  munmap(ptr, length);
+
+  printf("No crash\n");
 }
