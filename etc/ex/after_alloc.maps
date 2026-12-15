@@ -1,0 +1,20 @@
+563acbe00000-563acbe08000 r-xp 00000000 fd:01 539300175                  /usr/bin/cat
+563acc007000-563acc008000 r--p 00007000 fd:01 539300175                  /usr/bin/cat
+563acc008000-563acc009000 rw-p 00008000 fd:01 539300175                  /usr/bin/cat
+563af51e9000-563af520a000 rw-p 00000000 00:00 0                          [heap]
+7faf03e00000-7faf10db6000 r--p 00000000 fd:01 12331                      /usr/lib/locale/locale-archive
+7faf10e00000-7faf10fcd000 r-xp 00000000 fd:01 805610029                  /usr/lib64/libc-2.28.so
+7faf10fcd000-7faf111cc000 ---p 001cd000 fd:01 805610029                  /usr/lib64/libc-2.28.so
+7faf111cc000-7faf111d0000 r--p 001cc000 fd:01 805610029                  /usr/lib64/libc-2.28.so
+7faf111d0000-7faf111d2000 rw-p 001d0000 fd:01 805610029                  /usr/lib64/libc-2.28.so
+7faf111d2000-7faf111d6000 rw-p 00000000 00:00 0 
+7faf11200000-7faf1122f000 r-xp 00000000 fd:01 805610022                  /usr/lib64/ld-2.28.so
+7faf1142f000-7faf11430000 r--p 0002f000 fd:01 805610022                  /usr/lib64/ld-2.28.so
+7faf11430000-7faf11432000 rw-p 00030000 fd:01 805610022                  /usr/lib64/ld-2.28.so
+7faf11479000-7faf1149d000 rw-p 00000000 00:00 0 
+7faf114ac000-7faf114ae000 rw-p 00000000 00:00 0 
+7faf114ae000-7faf114b2000 r--p 00000000 00:00 0                          [vvar]
+7faf114b2000-7faf114b4000 r--p 00000000 00:00 0                          [vvar_vclock]
+7faf114b4000-7faf114b6000 r-xp 00000000 00:00 0                          [vdso]
+7ffe71620000-7ffe71642000 rw-p 00000000 00:00 0                          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]

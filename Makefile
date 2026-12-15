@@ -14,16 +14,16 @@ OBJ_DIR	= objs
 
 SRC			= $(SRC_DIR)/ft_malloc.c
 
-OBJS		= $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
+OBJS		= $(SRC:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 
 all							:	$(NAME)
 $(NAME)					: $(OBJ_DIR) $(OBJS)
 										$(CC) $(CFLAGS) -shared $(OBJS) -o $@
-										ln -s $@ libft_malloc.so
+										ln -sf $@ libft_malloc.so
 $(OBJ_DIR)			:
 										mkdir -p $(OBJ_DIR)
 $(OBJ_DIR)/%.o	: $(SRC_DIR)/%.c
-										$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+										$(CC) $(CFLAGS) $(INCLUDE) -c $< -o $@
 clean:
 					rm -rf $(OBJ_DIR)
 
