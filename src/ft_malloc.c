@@ -1,47 +1,58 @@
-#include <ft_malloc.h>
-#include <stdio.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include <ft_zone.h>
+#include <stdlib.h>
 
-static void* memory_table = NULL;
+void* g_ptr = NULL;
 
-static void encodeMemoryInfo(t_memory_infos memoryInfo) {
-  if (!memory_table) {
-    write(2, "memory table is empty\n", 22);
+void* malloc(const size_t size) {
+  t_zone* zone_it = g_ptr;
+  void* ptr = NULL;
+  if (size == 0 || size > SLOT_SIZE) {
+    return NULL;
+  }
+  while (zone_it) {
+    ptr = get_available_slot(zone_it, size);
+    if (ptr != NULL) {
+      return ptr;
+    }
+    zone_it = zone_it->next_zone;
+  }
+  t_zone* new_zone = NULL;
+  if ((new_zone = init_zone()) == NULL) {
+    return NULL;
+  }
+  insert_next_zone(new_zone);
+  return get_available_slot(new_zone, size);
+}
+
+void free(void* ptr) {
+  if (ptr == NULL) {
     return;
   }
-  *((t_memory_infos*)memory_table) = memoryInfo;
-}
-
-static t_memory_infos decodeMemoryInfo() {
-  if (!memory_table) {
-    write(2, "memory table is empty\n", 22);
-    t_memory_infos a;
-    a.nb_of_alloc = 0;
-    return a;
+  t_zone* zone = get_zone_by_slot(ptr);
+  if (zone == NULL) {
+    ft_puterr("Error free(): invalid pointer");
+    exit(EXIT_FAILURE);
   }
-  return *((t_memory_infos*)memory_table);
-}
-
-void create_memory_table() {
-  const __uint64_t page_size = sysconf(_SC_PAGESIZE);
-  // printf("Page size: %ld\n", page_size);
-
-  memory_table = mmap(NULL, page_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  t_memory_infos memoryInfo;
-  memoryInfo.nb_of_alloc = 0;
-  encodeMemoryInfo(memoryInfo);
-}
-
-void* malloc(size_t size) {
-  (void)size;
-  if (!memory_table) {
-    write(1, "creating memory table", 21);
-    create_memory_table();
+  size_t index = get_slot_index(zone, ptr);
+  if (index == (size_t)-1 || get_slot_size(zone, index) == 0) {
+    ft_puterr("Error free(): invalid pointer");
+    exit(EXIT_FAILURE);
   }
-  write(2, "malloc() empty was called\n", 26);
-  return NULL;
+  free_slot(zone, ptr);
+  if (is_zone_empty(zone) && get_nb_of_empty_zone() > 1) {
+    free_zone(zone);
+  }
 }
 
-void show_alloc_mem() {
+void show_alloc_mem(void) {
+  t_zone* zone = g_ptr;
+  size_t total_size = 0;
+  while (zone) {
+    total_size += print_zone(zone);
+    zone = zone->next_zone;
+  }
+
+  ft_putstr("Total : ");
+  ft_putnbr_lu(total_size);
+  ft_putstr(" bytes\n");
 }

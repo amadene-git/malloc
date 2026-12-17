@@ -1,18 +1,5 @@
-/* ************************************************************************** */
-/*                                                                            */
-/*                                                        :::      ::::::::   */
-/*   ft_putstr_fd.c                                     :+:      :+:    :+:   */
-/*                                                    +:+ +:+         +:+     */
-/*   By: admadene <marvin@42.fr>                    +#+  +:+       +#+        */
-/*                                                +#+#+#+#+#+   +#+           */
-/*   Created: 2019/10/07 16:14:57 by admadene          #+#    #+#             */
-/*   Updated: 2019/10/11 18:03:05 by admadene         ###   ########.fr       */
-/*                                                                            */
-/* ************************************************************************** */
+#include <libft.h>
 
-#include "libft.h"
-
-void	ft_putstr(char *s)
-{
-		write(1, s, ft_strlen(s));
+void ft_putstr(const char* str) {
+  write(STDOUT_FILENO, str, ft_strlen(str));
 }
