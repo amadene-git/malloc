@@ -1,52 +1,23 @@
+#include <ft_slot.h>
 #include <ft_zone.h>
-///////////////////////
+#include <libft.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
-t_zone* init_zone(void) {
-  size_t slot_size = SLOT_SIZE + sizeof(t_slot_size);
-  uint64_t zone_size = (slot_size * 100) % PAGE_SIZE == 0
-                           ? slot_size * 100
-                           : (slot_size * 100) + (PAGE_SIZE - (slot_size * 100) % PAGE_SIZE);
-  size_t slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
-  while (slot_per_zone < 100) {
-    zone_size += PAGE_SIZE;
-    slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
-  }
-  size_t table_size = sizeof(t_slot_size) * slot_per_zone;
-
-  void* zone_begin = mmap(NULL, zone_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  if (zone_begin == MAP_FAILED) {
-    return NULL;
-  }
-
-  t_zone* zone = (t_zone*)zone_begin;
-  {
-    zone->zone_size = zone_size;
-    zone->next_zone = NULL;
-    zone->table = (void*)((uint8_t*)zone_begin + sizeof(t_zone));
-    zone->slot_per_zone = slot_per_zone;
-
-    uint8_t table_padding =
-        ((uintptr_t)zone->table + table_size) % 16 == 0 ? 0 : 16 - (((uintptr_t)zone->table + table_size) % 16);
-    zone->slots = (uint8_t*)zone->table + table_size + table_padding;
-  }
-
-  return zone;
+static uint64_t align_up(uint64_t x, uint64_t n) {
+  return x % n == 0 ? x : x + (n - (x % n));
 }
 
-t_zone* insert_next_zone(t_zone* zone) {
-  if (zone == NULL) {
-    return NULL;
-  }
-  if (g_ptr == NULL) {
-    g_ptr = (void*)zone;
-  } else if (g_ptr > (void*)zone) {
-    zone->next_zone = g_ptr;
-    g_ptr = (void*)zone;
+static void zone_list_insert(t_zone* zone) {
+  if (g_zone == NULL) {
+    g_zone = zone;
+  } else if (g_zone > zone) {
+    zone->next_zone = g_zone;
+    g_zone = zone;
   } else {
-    t_zone* zone_it = (t_zone*)g_ptr;
-    while (zone_it != NULL && zone_it < zone) {
+    t_zone* zone_it = g_zone;
+    while (zone_it != NULL) {
       if (zone_it->next_zone > zone) {
         zone->next_zone = zone_it->next_zone;
         zone_it->next_zone = zone;
@@ -59,13 +30,45 @@ t_zone* insert_next_zone(t_zone* zone) {
       }
     }
   }
+}
+
+t_zone* zone_alloc(void) {
+  const size_t page_size = sysconf(_SC_PAGESIZE);
+  size_t slot_size = SLOT_SIZE + sizeof(t_slot_size);
+  uint64_t zone_size = align_up(slot_size * MIN_SLOT_PER_ZONE, page_size);
+
+  size_t slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
+  while (slot_per_zone < MIN_SLOT_PER_ZONE) {
+    zone_size += page_size;
+    slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
+  }
+
+  size_t table_size = sizeof(t_slot_size) * slot_per_zone;
+
+  void* zone_begin = mmap(NULL, zone_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (zone_begin == MAP_FAILED) {
+    return NULL;
+  }
+
+  t_zone* zone = (t_zone*)zone_begin;
+  {
+    zone->zone_size = zone_size;
+    zone->next_zone = NULL;
+    zone->table = (t_slot_size*)(zone + 1);
+    zone->slot_per_zone = slot_per_zone;
+
+    zone->slots = (void*)align_up((uintptr_t)zone->table + table_size, MALLOC_ALIGNMENT);
+  }
+
+  zone_list_insert(zone);
+
   return zone;
 }
 
-void free_zone(t_zone* zone) {
-  t_zone* zone_it = (t_zone*)g_ptr;
-  if (g_ptr == zone) {
-    g_ptr = zone->next_zone;
+void zone_free(t_zone* zone) {
+  t_zone* zone_it = g_zone;
+  if (g_zone == zone) {
+    g_zone = zone->next_zone;
   } else {
     while (zone_it != NULL) {
       if (zone_it->next_zone == zone) {
@@ -81,163 +84,50 @@ void free_zone(t_zone* zone) {
   }
 }
 
-bool is_valid_zone(t_zone* zone) {
-  if (zone == NULL) {
-    ft_putstr("zone == NULL\n");
-    return false;
-  } else if (zone->table == NULL) {
-    ft_putstr("zone->table == NULL\n");
-    return false;
-  } else if (zone->slot_per_zone == 0) {
-    ft_putstr("zone->slot_per_zone == 0\n");
-    return false;
-  } else if (zone->slots == NULL) {
-    ft_putstr("zone->slots == NULL\n");
-    return false;
-  }
-  return true;
-}
+size_t zone_empty_count(void) {
+  t_zone* zone = g_zone;
 
-void* slot_at(t_zone* zone, size_t index) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error slot_at(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-  if (index >= zone->slot_per_zone) {
-    ft_puterr("Error slot_at(): index out of range");
-    exit(EXIT_FAILURE);
-  }
-  return (uint8_t*)zone->slots + (index * SLOT_SIZE);
-}
-
-size_t get_slot_index(t_zone* zone, void* ptr) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error get_slot_index(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-
-  bool is_out_of_zone = ((uint8_t*)ptr >= ((uint8_t*)zone + zone->zone_size)) || ptr < zone->slots;
-  bool is_slot_begin = ((uint8_t*)ptr - (uint8_t*)zone->slots) % SLOT_SIZE == 0;
-  if (is_out_of_zone || !is_slot_begin) {
-    return -1;
-  }
-  return ((uint8_t*)ptr - (uint8_t*)zone->slots) / SLOT_SIZE;
-}
-
-size_t get_slot_size(t_zone* zone, size_t index) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error get_slot_size(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-
-  if (index >= zone->slot_per_zone) {
-    ft_puterr("Error get_slot_size(): index out of range");
-    exit(EXIT_FAILURE);
-  }
-  return (size_t)*((t_slot_size*)zone->table + index);
-}
-
-void set_slot_size(t_zone* zone, size_t index, size_t size) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error set_slot_size(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-  if (index >= zone->slot_per_zone) {
-    ft_puterr("Error set_slot_size(): index out of range");
-    exit(EXIT_FAILURE);
-  } else if (size > SLOT_SIZE) {
-    ft_puterr("Error set_slot_size(): size too large");
-    exit(EXIT_FAILURE);
-  }
-  *((t_slot_size*)zone->table + index) = (t_slot_size)size;
-}
-
-size_t get_nb_of_allocated_slots(t_zone* zone) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error get_nb_of_allocated_slots(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-
-  size_t nb_of_allocated_slot = 0;
-  for (size_t i = 0; i < zone->slot_per_zone; ++i) {
-    if (get_slot_size(zone, i) != 0) {
-      ++nb_of_allocated_slot;
+  size_t empty_zones = 0;
+  while (zone) {
+    if (zone_is_empty(zone)) {
+      ++empty_zones;
     }
+    zone = zone->next_zone;
   }
-  return nb_of_allocated_slot;
+  return empty_zones;
 }
 
-bool is_zone_empty(t_zone* zone) {
-  return get_nb_of_allocated_slots(zone) == 0;
+bool zone_is_empty(t_zone* zone) {
+  return slot_allocated_count(zone) == 0;
 }
 
-void* get_available_slot(t_zone* zone, size_t size) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error get_available_slot(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-  if (zone == NULL) {
-    ft_puterr("Error get_available_slot(): zone is null");
-    exit(EXIT_FAILURE);
-  } else if (size == 0 || size > SLOT_SIZE) {
-    ft_puterr("Error get_available_slot(): invalid size");
-    exit(EXIT_FAILURE);
-    // return NULL;
-  }
-
-  for (size_t index = 0; index < zone->slot_per_zone; ++index) {
-    if (get_slot_size(zone, index) == 0) {
-      set_slot_size(zone, index, size);
-      return slot_at(zone, index);
+t_zone* zone_find(const void* ptr) {
+  t_zone* zone_it = g_zone;
+  while (zone_it) {
+    if ((uintptr_t)ptr >= (uintptr_t)zone_it && (uintptr_t)ptr < (uintptr_t)zone_it + zone_it->zone_size) {
+      return zone_it;
     }
+    zone_it = zone_it->next_zone;
   }
   return NULL;
 }
 
-void free_slot(t_zone* zone, void* ptr) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error free_slot(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
-  if (ptr == NULL) {
-    return;
-  }
-
-  size_t index = get_slot_index(zone, ptr);
-  if (index == (size_t)-1) {
-    ft_puterr("Error free_slot(): invalid pointer");
-    exit(EXIT_FAILURE);
-  }
-
-  if (get_slot_size(zone, index) == 0) {
-    ft_puterr("Error free(): double free");
-    exit(EXIT_FAILURE);
-  }
-  set_slot_size(zone, index, 0);
-}
-
-size_t print_zone(t_zone* zone) {
-  if (!is_valid_zone(zone)) {
-    ft_puterr("Error print_zone(): invalid zone");
-    exit(EXIT_FAILURE);
-  }
+size_t zone_print(t_zone* zone) {
   {
     ft_putstr("TINY : ");
     ft_putaddr(zone);
     ft_putchar('\n');
   }
 
-  void* slot_ptr;
+  uint8_t* slot_ptr;
   size_t total_size = 0;
   for (size_t i = 0; i < zone->slot_per_zone; i++) {
-    size_t size = get_slot_size(zone, i);
+    size_t size = slot_get_size(zone, i);
     if (size != 0) {
       slot_ptr = slot_at(zone, i);
-      // ft_putnbr_lu(i);
-      // ft_putstr(": ");
       ft_putaddr(slot_ptr);
       ft_putstr(" - ");
-      ft_putaddr((void*)((uint8_t*)slot_ptr + size));
+      ft_putaddr(slot_ptr + size);
 
       ft_putstr(" :  ");
       ft_putnbr_lu(size);
@@ -247,35 +137,5 @@ size_t print_zone(t_zone* zone) {
     }
   }
 
-  // ft_putstr("Total : ");
-  // ft_putnbr_lu(total_size);
-  // ft_putstr(" bytes\n");
   return total_size;
-}
-
-t_zone* get_zone_by_slot(const void* ptr) {
-  if (g_ptr == NULL || ptr == NULL) {
-    return NULL;
-  }
-  t_zone* zone_it = g_ptr;
-  while (zone_it) {
-    if ((uintptr_t)ptr >= (uintptr_t)zone_it && (uint8_t*)ptr < (uint8_t*)zone_it + zone_it->zone_size) {
-      return zone_it;
-    }
-    zone_it = zone_it->next_zone;
-  }
-  return NULL;
-}
-
-size_t get_nb_of_empty_zone() {
-  t_zone* zone = g_ptr;
-
-  size_t empty_zones = 0;
-  while (zone) {
-    if (is_zone_empty(zone)) {
-      ++empty_zones;
-    }
-    zone = zone->next_zone;
-  }
-  return empty_zones;
 }

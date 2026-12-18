@@ -6,7 +6,7 @@ NAME			= libft_malloc_$(HOSTTYPE).so
 SYM_NAME	= libft_malloc.so
 
 CC			= gcc
-CFLAGS	= -Wall -Wextra -Werror -fPIC # -fPIC --> position independent code flag
+CFLAGS	= -Wall -Wextra -Werror -fPIC -Wpointer-arith # -fPIC --> position independent code flag
 
 INCLUDE = -I include -I libft
 SRC_DIR = src
@@ -18,7 +18,8 @@ MAPFILE		= libft_malloc.map
 LINKERMAP = -Wl,--version-script=$(MAPFILE)
 
 SRC			= $(SRC_DIR)/ft_malloc.c\
-					$(SRC_DIR)/ft_zone.c
+					$(SRC_DIR)/ft_zone.c\
+					$(SRC_DIR)/ft_slot.c
 
 OBJS		= $(SRC:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEP 		= $(OBJS:%.o=%.d)
