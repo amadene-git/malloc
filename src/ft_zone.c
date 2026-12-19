@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <errno.h>
 
 static uint64_t align_up(uint64_t x, uint64_t n) {
   return x % n == 0 ? x : x + (n - (x % n));
@@ -32,27 +33,29 @@ static void zone_list_insert(t_zone* zone) {
   }
 }
 
-t_zone* zone_alloc(void) {
+t_zone* zone_alloc(t_slot_size slot_size) {
   const size_t page_size = sysconf(_SC_PAGESIZE);
-  size_t slot_size = SLOT_SIZE + sizeof(t_slot_size);
-  uint64_t zone_size = align_up(slot_size * MIN_SLOT_PER_ZONE, page_size);
+  t_slot_size entire_slot_size = slot_size + sizeof(t_slot_size);
+  uint64_t zone_size = align_up(entire_slot_size * MIN_SLOT_PER_ZONE, page_size);
 
-  size_t slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
+  size_t slot_per_zone = (zone_size - sizeof(t_zone)) / entire_slot_size;
   while (slot_per_zone < MIN_SLOT_PER_ZONE) {
     zone_size += page_size;
-    slot_per_zone = (zone_size - sizeof(t_zone)) / slot_size;
+    slot_per_zone = (zone_size - sizeof(t_zone)) / entire_slot_size;
   }
 
   size_t table_size = sizeof(t_slot_size) * slot_per_zone;
 
   void* zone_begin = mmap(NULL, zone_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (zone_begin == MAP_FAILED) {
+    errno = ENOMEM;
     return NULL;
   }
 
   t_zone* zone = (t_zone*)zone_begin;
   {
     zone->zone_size = zone_size;
+    zone->slot_size = slot_size;
     zone->next_zone = NULL;
     zone->table = (t_slot_size*)(zone + 1);
     zone->slot_per_zone = slot_per_zone;
@@ -84,12 +87,12 @@ void zone_free(t_zone* zone) {
   }
 }
 
-size_t zone_empty_count(void) {
+size_t zone_empty_count(t_slot_size size_type) {
   t_zone* zone = g_zone;
 
   size_t empty_zones = 0;
   while (zone) {
-    if (zone_is_empty(zone)) {
+    if (zone_is_empty(zone) && zone->slot_size == size_type) {
       ++empty_zones;
     }
     zone = zone->next_zone;
@@ -113,11 +116,13 @@ t_zone* zone_find(const void* ptr) {
 }
 
 size_t zone_print(t_zone* zone) {
-  {
+  if (zone->slot_size == TINY_SLOT_SIZE) {
     ft_putstr("TINY : ");
-    ft_putaddr(zone);
-    ft_putchar('\n');
+  } else if (zone->slot_size == SMALL_SLOT_SIZE) {
+    ft_putstr("SMALL : ");
   }
+  ft_putaddr(zone);
+  ft_putchar('\n');
 
   uint8_t* slot_ptr;
   size_t total_size = 0;

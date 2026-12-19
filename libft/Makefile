@@ -12,7 +12,8 @@
 
 NAME		= libft.a
 
-SRCS		=	ft_putaddr.c\
+SRCS		=	ft_bzero.c\
+					ft_putaddr.c\
 				  ft_putchar.c\
 				  ft_puterr.c\
 				  ft_putnbr_lu.c\

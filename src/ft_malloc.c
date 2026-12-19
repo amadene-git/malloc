@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <ft_malloc.h>
 #include <ft_slot.h>
 #include <ft_zone.h>
@@ -6,15 +7,47 @@
 
 t_zone* g_zone = NULL;
 
-void* malloc(const size_t size) {
-  if (size == 0 || size > SLOT_SIZE) {
+static t_slot_size get_zone_type_slot_size(size_t size) {
+  if (size == NULL_SLOT_SIZE) {
+    return NULL_SLOT_SIZE;
+  } else if (size <= TINY_SLOT_SIZE) {
+    return TINY_SLOT_SIZE;
+  } else if (size <= SMALL_SLOT_SIZE) {
+    return SMALL_SLOT_SIZE;
+  }
+  return NULL_SLOT_SIZE;
+}
+
+void* calloc(size_t nmemb, size_t size) {
+  void* ptr;
+
+  if (nmemb == 0 || size == 0) {
     return NULL;
   }
+  if (size > SIZE_MAX / nmemb) {
+    errno = ENOMEM;
+    return NULL;
+  }
+  if ((ptr = malloc(nmemb * size)) == NULL) {
+    return NULL;
+  }
+  ft_bzero(ptr, nmemb * size);
+  return ptr;
+}
 
+void* malloc(const size_t size) {
   t_zone* zone_it = g_zone;
   void* ptr = NULL;
 
+  t_slot_size size_type = get_zone_type_slot_size(size);
+  if (size_type == NULL_SLOT_SIZE) {
+    return NULL;
+  }
   while (zone_it) {
+    if (zone_it->slot_size != size_type) {
+      zone_it = zone_it->next_zone;
+      continue;
+    }
     ptr = slot_alloc(zone_it, size);
     if (ptr != NULL) {
       return ptr;
@@ -22,7 +55,7 @@ void* malloc(const size_t size) {
     zone_it = zone_it->next_zone;
   }
 
-  t_zone* new_zone = zone_alloc();
+  t_zone* new_zone = zone_alloc(size_type);
   if (new_zone == NULL) {
     return NULL;
   }
@@ -49,7 +82,7 @@ void free(void* ptr) {
 
   slot_free(zone, index);
 
-  if (zone_is_empty(zone) && zone_empty_count() > 1) {
+  if (zone_is_empty(zone) && zone_empty_count(zone->slot_size) > 1) {
     zone_free(zone);
   }
 }

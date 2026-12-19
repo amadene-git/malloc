@@ -12,13 +12,6 @@ static void ft_strrev(char* str) {
   }
 }
 
-static void ft_bzero(void* s, size_t n) {
-  unsigned char* str;
-
-  str = (unsigned char*)s;
-  while (n--) *str++ = 0;
-}
-
 static void ui_to_hex_a(char dest[17], uint64_t nb) {
   const char* hex_table = "0123456789ABCDEF";
   const uint64_t base = 16;

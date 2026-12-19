@@ -9,16 +9,16 @@ void slot_set_size(t_zone* zone, size_t index, size_t size) {
 }
 
 uint8_t* slot_at(t_zone* zone, size_t index) {
-  return zone->slots + (index * SLOT_SIZE);
+  return zone->slots + (index * zone->slot_size);
 }
 
 size_t slot_index(t_zone* zone, void* ptr) {
   bool is_out_of_zone = ptr < (void*)zone->slots;
-  bool is_slot_begin = ((uint8_t*)ptr - zone->slots) % SLOT_SIZE == 0;
+  bool is_slot_begin = ((uint8_t*)ptr - zone->slots) % zone->slot_size == 0;
   if (is_out_of_zone || !is_slot_begin) {
     return NPOS;
   }
-  size_t index = ((uint8_t*)ptr - zone->slots) / SLOT_SIZE;
+  size_t index = ((uint8_t*)ptr - zone->slots) / zone->slot_size;
   return index < zone->slot_per_zone ? index : NPOS;
 }
 
